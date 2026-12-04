@@ -11,7 +11,7 @@
   const ease = x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2;
 
   // fluorescence palette
-  const GFP = [90, 255, 150], CHERRY = [255, 80, 175], DAPI = [95, 135, 255];
+  const GFP = [118, 226, 164], CHERRY = [232, 112, 178], DAPI = [118, 146, 236];
   const conf = { tesla: { c: CHERRY, size: 1, dx: -1, hy: .47 }, ref: { c: GFP, size: .86, dx: 1, hy: .55 } };
 
   let W = 0, H = 0, dpr = 1, reduce = mq.matches, raf = 0, last = 0, T = reduce ? 14 : 0;
@@ -19,12 +19,7 @@
 
   const cells = anchors.map(el => {
     const k = conf[el.dataset.c];
-    const org = [];
-    for (let i = 0; i < 16; i++) org.push({ a: rand() * TAU, p: .2 + rand() * .55, w: (rand() - .5) * .12, ph: rand() * TAU,
-      s: .018 + rand() * .03, long: i % 3 === 0, rot: rand() * TAU });
-    const gr = [];
-    for (let i = 0; i < 46; i++) gr.push({ a: rand() * TAU, p: Math.sqrt(rand()) * .85, w: (rand() - .5) * .05, ph: rand() * TAU });
-    return { el, c: k.c, k, org, gr, ph: Array.from({ length: 8 }, () => rand() * TAU), h: 0, hov: false,
+    return { el, c: k.c, k, ph: Array.from({ length: 8 }, () => rand() * TAU), h: 0, hov: false,
       x: 0, y: 0, R: 0, s: 1 };
   });
 
@@ -47,9 +42,15 @@
       d: depth, c: tints[(rand() * tints.length) | 0], rim, ph: rand() * TAU, v: .004 + rand() * .01, ang: rand() * TAU,
       tw: .15 + rand() * .3 });
   };
-  mk(14, 70, 190, .018, .045, 1, true);
-  mk(34, 12, 48, .03, .08, .6, true);
-  mk(46, 1.2, 4.5, .12, .4, .25, false);
+  mk(7, 90, 220, .012, .026, 1, false);
+  mk(10, 1, 2.2, .08, .18, .3, false);
+
+  const grain = (() => {
+    const o = document.createElement('canvas'); o.width = o.height = 128;
+    const g = o.getContext('2d'), d = g.createImageData(128, 128);
+    for (let i = 0; i < d.data.length; i += 4) { const v = rand() * 255; d.data[i] = d.data[i + 1] = d.data[i + 2] = v; d.data[i + 3] = 255; }
+    g.putImageData(d, 0, 0); return ctx.createPattern(o, 'repeat');
+  })();
 
   // closed smooth blob around (cx,cy) deformed by layered periodic noise
   const N = 88, pts = new Float32Array(N * 2);
@@ -74,70 +75,40 @@
 
   function drawCell(c, t, fade) {
     const { x, y, R, h } = c, col = c.c, ph = c.ph;
-    const e = .07 * Math.sin(.17 * t + ph[4]), rot = .5 * Math.sin(.05 * t + ph[5]);
-    const breathe = 1 + .018 * Math.sin(.5 * t + ph[6]);
-    const r = R * breathe;
-    blob(x, y, r, t, ph, 1, e, rot);
+    const e = .045 * Math.sin(.12 * t + ph[4]), rot = .4 * Math.sin(.04 * t + ph[5]);
+    const r = R * (1 + .02 * Math.sin(.42 * t + ph[6]));   // slow breathing
+    blob(x, y, r, t * .7, ph, .62, e, rot);
     const body = new Path2D(); trace(body);
-    const lum = fade * (.82 + .18 * h);
-    ctx.globalAlpha = lum;
-
-    // soft halo outside the membrane
+    ctx.globalAlpha = fade * (.85 + .15 * h);
     ctx.lineJoin = 'round';
-    ctx.strokeStyle = rgba(col, .014 * (1 + .6 * h));
-    for (let i = 0; i < 14; i++) { const u = 1 - i / 14; ctx.lineWidth = r * (.03 + .4 * u * u); ctx.stroke(body); }
+
+    // soft halo outside the membrane (many faint layers: no banding)
+    ctx.strokeStyle = rgba(col, .0075 * (1 + .7 * h));
+    for (let i = 0; i < 24; i++) { const u = 1 - i / 24; ctx.lineWidth = r * (.02 + .46 * u * u); ctx.stroke(body); }
     // cytoplasm
-    let g = ctx.createRadialGradient(x - r * .1, y - r * .1, 0, x, y, r * 1.02);
-    g.addColorStop(0, rgba(col, .05)); g.addColorStop(.7, rgba(col, .1 + .03 * h)); g.addColorStop(1, rgba(col, .26));
+    let g = ctx.createRadialGradient(x, y, 0, x, y, r * 1.02);
+    g.addColorStop(0, rgba(col, .025)); g.addColorStop(.6, rgba(col, .05 + .02 * h)); g.addColorStop(1, rgba(col, .16));
     ctx.fillStyle = g; ctx.fill(body);
 
     ctx.save(); ctx.clip(body);
-    // inner glow hugging the membrane
-    ctx.strokeStyle = rgba(col, .017 * (1 + .5 * h));
-    for (let i = 0; i < 16; i++) { const u = 1 - i / 16; ctx.lineWidth = r * (.03 + .55 * u * u); ctx.stroke(body); }
-    // granules + organelles
-    for (const o of c.gr) {
-      const a = o.a + o.w * t, p = o.p + .02 * Math.sin(.4 * t + o.ph);
-      ctx.fillStyle = rgba(col, .16); ctx.fillRect(x + Math.cos(a) * p * r * .92 - .6, y + Math.sin(a) * p * r * .92 - .6, 1.3, 1.3);
-    }
-    for (const o of c.org) {
-      const a = o.a + o.w * t, p = o.p + .05 * Math.sin(.3 * t + o.ph);
-      const ox = x + Math.cos(a) * p * r * .9, oy = y + Math.sin(a) * p * r * .9, s = o.s * r;
-      if (o.long) {
-        ctx.save(); ctx.translate(ox, oy); ctx.rotate(o.rot + .3 * Math.sin(.2 * t + o.ph)); ctx.scale(2.6, 1);
-        const q = ctx.createRadialGradient(0, 0, 0, 0, 0, s);
-        q.addColorStop(0, rgba(col, .5)); q.addColorStop(1, rgba(col, 0)); ctx.fillStyle = q;
-        ctx.fillRect(-s, -s, s * 2, s * 2); ctx.restore();
-      } else {
-        const q = ctx.createRadialGradient(ox, oy, 0, ox, oy, s);
-        q.addColorStop(0, rgba(col, .6)); q.addColorStop(.4, rgba(col, .2)); q.addColorStop(1, rgba(col, 0));
-        ctx.fillStyle = q; ctx.fillRect(ox - s, oy - s, s * 2, s * 2);
-      }
-    }
-    // nucleus (DAPI)
-    const nx = x + r * .12 * Math.sin(.19 * t + ph[7]), ny = y + r * .1 * Math.cos(.15 * t + ph[0]), nr = r * .33;
-    blob(nx, ny, nr, t * 1.1, ph, .8, e * .6, rot * 2);
-    const nuc = new Path2D(); trace(nuc);
-    g = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr * 1.15);
-    g.addColorStop(0, rgba(DAPI, .5 + .1 * h)); g.addColorStop(.75, rgba(DAPI, .3)); g.addColorStop(1, rgba(DAPI, .12));
-    ctx.fillStyle = g; ctx.fill(nuc);
-    ctx.lineWidth = Math.max(1, r * .012); ctx.strokeStyle = rgba(DAPI, .55); ctx.stroke(nuc);
-    const nu = ctx.createRadialGradient(nx + nr * .2, ny - nr * .15, 0, nx + nr * .2, ny - nr * .15, nr * .3);
-    nu.addColorStop(0, rgba([190, 205, 255], .55)); nu.addColorStop(1, rgba(DAPI, 0));
-    ctx.fillStyle = nu; ctx.fillRect(nx - nr, ny - nr, nr * 2, nr * 2);
+    ctx.strokeStyle = rgba(col, .0095 * (1 + .5 * h));
+    for (let i = 0; i < 26; i++) { const u = 1 - i / 26; ctx.lineWidth = r * (.02 + .6 * u * u); ctx.stroke(body); }
+    // one soft nucleus
+    const nx = x + r * .08 * Math.sin(.13 * t + ph[7]), ny = y + r * .07 * Math.cos(.11 * t + ph[0]), nr = r * .34;
+    g = ctx.createRadialGradient(nx, ny, 0, nx, ny, nr * 1.5);
+    g.addColorStop(0, rgba(DAPI, .34 + .08 * h)); g.addColorStop(.45, rgba(DAPI, .22)); g.addColorStop(.68, rgba(DAPI, .07));
+    g.addColorStop(1, rgba(DAPI, 0));
+    ctx.fillStyle = g; ctx.fillRect(nx - nr * 1.5, ny - nr * 1.5, nr * 3, nr * 3);
     ctx.restore();
 
-    // crisp membrane with uneven brightness, as in live imaging
-    blob(x, y, r, t, ph, 1, e, rot);
-    const rim = new Path2D(); trace(rim);
-    ctx.lineWidth = Math.max(1.2, r * .012) * (1 + .5 * h);
+    // thin membrane line, gently uneven
+    ctx.lineWidth = Math.max(1, r * .009) * (1 + .4 * h);
     if (ctx.createConicGradient) {
-      const cg = ctx.createConicGradient(.1 * t + ph[1], x, y);
-      [[0, .95], [.12, .45], [.25, .85], [.4, .35], [.55, 1], [.7, .45], [.85, .85], [1, .95]]
-        .forEach(([s, a]) => cg.addColorStop(s, rgba(col, Math.min(1, a * (.8 + .3 * h)))));
+      const cg = ctx.createConicGradient(.06 * t + ph[1], x, y);
+      [[0, .8], [.2, .55], [.45, .85], [.7, .6], [1, .8]].forEach(([s, a]) => cg.addColorStop(s, rgba(col, a * (.85 + .2 * h))));
       ctx.strokeStyle = cg;
-    } else ctx.strokeStyle = rgba(col, .8);
-    ctx.stroke(rim);
+    } else ctx.strokeStyle = rgba(col, .75);
+    ctx.stroke(body);
     ctx.globalAlpha = 1;
   }
 
@@ -171,9 +142,9 @@
   }
   function update(t) {
     cells.forEach((c, i) => {
-      const A = c.R * .22, k = i ? 1.3 : 1;
-      c.x = c.hx + (reduce ? 0 : A * (Math.sin(.11 * t * k + c.ph[0]) + .5 * Math.sin(.23 * t + c.ph[1])) - sx * 8);
-      c.y = c.hy + (reduce ? 0 : A * (Math.cos(.09 * t * k + c.ph[2]) + .5 * Math.sin(.19 * t + c.ph[3])) - sy * 8);
+      const A = c.R * .14, k = i ? 1.3 : 1;
+      c.x = c.hx + (reduce ? 0 : A * (Math.sin(.07 * t * k + c.ph[0]) + .5 * Math.sin(.15 * t + c.ph[1])) - sx * 8);
+      c.y = c.hy + (reduce ? 0 : A * (Math.cos(.06 * t * k + c.ph[2]) + .5 * Math.sin(.13 * t + c.ph[3])) - sy * 8);
       let s = 1 + .06 * c.h, fade = 1;
       if (go) {
         const z = go.z;
@@ -198,6 +169,8 @@
       c.R = keep;
     }
     ctx.globalCompositeOperation = 'source-over';
+    ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = .025; ctx.fillStyle = grain; ctx.fillRect(0, 0, cv.width, cv.height);
+    ctx.globalAlpha = 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);   // dither: hides banding
     if (go && go.c.bg && go.z > .55) {
       const k = Math.min(1, (go.z - .55) / .45);
       ctx.fillStyle = rgba(go.c.bg, k * k * (3 - 2 * k)); ctx.fillRect(0, 0, W, H);
