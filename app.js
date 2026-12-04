@@ -198,6 +198,10 @@
       c.R = keep;
     }
     ctx.globalCompositeOperation = 'source-over';
+    if (go && go.c.bg && go.z > .55) {
+      const k = Math.min(1, (go.z - .55) / .45);
+      ctx.fillStyle = rgba(go.c.bg, k * k * (3 - 2 * k)); ctx.fillRect(0, 0, W, H);
+    }
   }
 
   function frame(now) {
@@ -218,7 +222,14 @@
     if (reduce) still(); else { last = performance.now(); raf = requestAnimationFrame(frame); }
   }
 
+  const hex = h => h && /^#[0-9a-f]{6}$/i.test(h) ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : null;
   cells.forEach(c => {
+    c.bg = hex(c.el.dataset.bg);
+    if ('pf' in c.el.dataset) { // warm the HTTP cache so the crossfade starts at once
+      let done = false;
+      const pf = () => { if (done) return; done = true; fetch(c.el.href, { credentials: 'same-origin' }).catch(() => { done = false; }); };
+      ['pointerenter', 'focus', 'touchstart'].forEach(t => c.el.addEventListener(t, pf, { passive: true }));
+    }
     const on = v => () => { c.hov = v; if (reduce) still(); };
     c.el.addEventListener('pointerenter', on(true)); c.el.addEventListener('pointerleave', on(false));
     c.el.addEventListener('focus', () => { if (c.el.matches(':focus-visible')) on(true)(); });

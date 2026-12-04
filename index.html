@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'sha256-rq4NbLUKBt3JFRrUUWH18/iLXK/n8jE/KS7Vgs/oTTQ='; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'sha256-aIWH/Qn8rKsf/XBkOQVtF/FrJov0xYXLYfWsOhzsI7g='; img-src 'self' data:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -26,13 +26,17 @@ footer{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom)
 color:rgba(255,255,255,.4);pointer-events:none}
 footer{transition:opacity .4s}body.go footer,body.go a[data-c] span{opacity:0}
 a[data-c] span{transition:opacity .4s}
+body::after{transition:opacity .6s}body.go::after{opacity:0}
+@view-transition{navigation:auto}
+::view-transition-old(root),::view-transition-new(root){animation-duration:450ms;animation-timing-function:ease}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
 </style>
 </head>
 <body>
 <canvas id="f" aria-hidden="true"></canvas>
 <main>
 <a data-c="tesla" href="/mytesla/"><span>MyTesla</span></a>
-<a data-c="ref" href="/myreferrals/"><span>MyReferrals</span></a>
+<a data-c="ref" href="/myreferrals/" data-bg="#050506" data-pf><span>MyReferrals</span></a>
 </main>
 <footer>Not affiliated with or endorsed by Tesla, xAI or Robinhood.</footer>
 <script src="app.js"></script>
