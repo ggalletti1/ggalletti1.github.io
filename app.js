@@ -130,21 +130,67 @@
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
     place();
   }
+  const mainEl = document.querySelector('main');
+  let safe = [0, 0, 0, 0], placed = false, pW = 0, pH = 0;
   function place() {
+    const cs = getComputedStyle(mainEl);
+    safe = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(v => parseFloat(v) || 0);
     const port = W < H * .95;
     const base = port ? Math.min(W * .24, H * .14) : Math.min(H * .17, W * .12);
     cells.forEach((c, i) => {
       c.R = Math.min(170, Math.max(56, base)) * c.k.size;
-      c.hx = port ? W * (.5 + c.k.dx * .07) : W * (.5 + c.k.dx * .18);
+      c.hx = port ? W * (.5 + c.k.dx * .07) : W * (.5 + c.k.dx * .18);   // starting / reduced-motion layout
       c.hy = port ? H * (i ? .68 : .31) : H * c.k.hy;
+      if (!placed || reduce) { c.px = c.hx; c.py = c.hy; c.vx = c.vy = 0; }
+      else { c.px *= W / pW; c.py *= H / pH; }   // resize / rotation: keep relative position
       c.el.style.width = c.el.style.height = (c.R * 2) + 'px';
     });
+    placed = true; pW = W; pH = H;
+    if (!reduce) for (let k = 0; k < 40; k++) physics(0, .05, true);   // settle into bounds without a visible jump
   }
-  function update(t) {
-    cells.forEach((c, i) => {
-      const A = c.R * .14, k = i ? 1.3 : 1;
-      c.x = c.hx + (reduce ? 0 : A * (Math.sin(.07 * t * k + c.ph[0]) + .5 * Math.sin(.15 * t + c.ph[1])) - sx * 8);
-      c.y = c.hy + (reduce ? 0 : A * (Math.cos(.06 * t * k + c.ph[2]) + .5 * Math.sin(.13 * t + c.ph[3])) - sy * 8);
+  // bounds for a cell's centre: whole cell (with hover growth) and its label stay inside the safe area
+  const box = c => {
+    const m = c.R * 1.12 + 10;
+    return [safe[3] + m, W - safe[1] - m, safe[0] + m, H - safe[2] - m - 40 - 26];
+  };
+  // free drift: smooth noise-driven heading, soft walls, soft mutual repulsion; positions only change through velocity
+  function physics(t, dt, settle) {
+    const sp = Math.min(W, H) * .028;   // cruising speed, px/s
+    for (const c of cells) {
+      const p = c.ph;
+      const ang = p[0] + 1.9 * Math.sin(.031 * t + p[1]) + 1.3 * Math.sin(.053 * t + p[2]) + .7 * Math.sin(.089 * t + p[3]);
+      c.slow = (c.slow ?? 1) + ((c.hov ? .08 : 1) - (c.slow ?? 1)) * Math.min(1, dt * 4);   // ease to a near-stop under the pointer
+      const tv = settle ? 0 : sp * c.slow;
+      let ax = (Math.cos(ang) * tv - c.vx) * .6, ay = (Math.sin(ang) * tv - c.vy) * .6;
+      const [x0, x1, y0, y1] = box(c), soft = c.R * .9, k = sp * 1.6;
+      const wall = (v, lo, hi) => lo > hi ? ((lo + hi) / 2 - v) * .5 :
+        (v < lo + soft ? k * Math.pow((lo + soft - v) / soft, 2) : 0) - (v > hi - soft ? k * Math.pow((v - hi + soft) / soft, 2) : 0);
+      ax += wall(c.px, x0, x1); ay += wall(c.py, y0, y1);
+      for (const o of cells) if (o !== c) {
+        const dx = c.px - o.px, dy = c.py - o.py, d = Math.hypot(dx, dy) || 1, min = (c.R + o.R) * 1.25 + 40;
+        if (d < min * 1.6) { const f = k * 1.4 * Math.pow(1 - d / (min * 1.6), 2) * 4; ax += dx / d * f; ay += dy / d * f; }
+      }
+      c.ax = ax; c.ay = ay;
+    }
+    for (const c of cells) {
+      c.vx += c.ax * dt; c.vy += c.ay * dt;
+      const v = Math.hypot(c.vx, c.vy), max = sp * 2.2;
+      if (v > max) { c.vx *= max / v; c.vy *= max / v; }
+      if (settle) { c.px += c.ax * dt * 4; c.py += c.ay * dt * 4; c.vx = c.vy = 0; }
+      else { c.px += c.vx * dt; c.py += c.vy * dt; }
+      const [x0, x1, y0, y1] = box(c);   // hard limits only as a safety net
+      c.px = x0 > x1 ? (x0 + x1) / 2 : Math.min(x1, Math.max(x0, c.px));
+      c.py = y0 > y1 ? (y0 + y1) / 2 : Math.min(y1, Math.max(y0, c.py));
+    }
+    const [a, b] = cells;   // never overlap: separate gently if ever too close
+    const dx = b.px - a.px, dy = b.py - a.py, d = Math.hypot(dx, dy) || 1, min = (a.R + b.R) * 1.12 + 30;
+    if (d < min) { const m = (min - d) / 2; a.px -= dx / d * m; a.py -= dy / d * m; b.px += dx / d * m; b.py += dy / d * m; }
+  }
+  function update(t, dt) {
+    if (!reduce && !go && dt) physics(t, dt, false);
+    cells.forEach(c => {
+      c.x = c.px - (reduce ? 0 : sx * 8);
+      c.y = c.py - (reduce ? 0 : sy * 8);
       let s = 1 + .06 * c.h, fade = 1;
       if (go) {
         const z = go.z;
@@ -171,9 +217,10 @@
     ctx.globalCompositeOperation = 'source-over';
     ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = .025; ctx.fillStyle = grain; ctx.fillRect(0, 0, cv.width, cv.height);
     ctx.globalAlpha = 1; ctx.setTransform(dpr, 0, 0, dpr, 0, 0);   // dither: hides banding
-    if (go && go.c.bg && go.z > .55) {
-      const k = Math.min(1, (go.z - .55) / .45);
-      ctx.fillStyle = rgba(go.c.bg, k * k * (3 - 2 * k)); ctx.fillRect(0, 0, W, H);
+    const z0 = go && go.light ? .4 : .55;   // a bright target fades in a little earlier and longer
+    if (go && go.bg && go.z > z0) {
+      const k = Math.min(1, (go.z - z0) / (1 - z0));
+      ctx.fillStyle = rgba(go.bg, k * k * (3 - 2 * k)); ctx.fillRect(0, 0, W, H);
     }
   }
 
@@ -183,12 +230,12 @@
     sx += (mx - sx) * Math.min(1, dt * 2.5); sy += (my - sy) * Math.min(1, dt * 2.5);
     for (const c of cells) c.h += ((c.hov ? 1 : 0) - c.h) * Math.min(1, dt * 7);
     if (go) { go.z = Math.min(1, (now - go.t0) / 720); go.z = ease(go.z); }
-    update(T); render();
+    update(T, dt); render();
     raf = reduce ? 0 : requestAnimationFrame(frame);
   }
   function still() { // reduced motion: draw on demand, no animation
     for (const c of cells) c.h = c.hov ? 1 : 0;
-    update(T); render();
+    update(T, 0); render();
   }
   function start() {
     cancelAnimationFrame(raf); raf = 0;
@@ -198,6 +245,7 @@
   const hex = h => h && /^#[0-9a-f]{6}$/i.test(h) ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : null;
   cells.forEach(c => {
     c.bg = hex(c.el.dataset.bg);
+    c.bgLight = hex(c.el.dataset.bgLight);
     if ('pf' in c.el.dataset) { // warm the HTTP cache so the crossfade starts at once
       let done = false;
       const pf = () => { if (done) return; done = true; fetch(c.el.href, { credentials: 'same-origin' }).catch(() => { done = false; }); };
@@ -211,7 +259,13 @@
       if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || go) return;
       if (reduce) return;
       e.preventDefault();
-      go = { c, z: 0, t0: performance.now() };
+      let bg = c.bg, light = false;
+      if (c.bgLight) {   // match the theme the target will pick (its localStorage 'theme', else the system setting)
+        let m = null; try { m = localStorage.getItem('theme'); } catch (_) {}
+        light = m === 'light' || (m !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
+        if (light) bg = c.bgLight;
+      }
+      go = { c, z: 0, t0: performance.now(), bg, light };
       document.body.classList.add('go');
       setTimeout(() => { location.href = c.el.href; }, 700);
     });
