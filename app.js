@@ -6,7 +6,7 @@
   const cv = document.getElementById('f');
   const ctx = cv.getContext('2d');
   const anchors = Array.from(document.querySelectorAll('a[data-c]'));
-  const mainEl = document.querySelector('main');
+  const probe = document.getElementById('safe');
   const mq = matchMedia('(prefers-reduced-motion: reduce)');
   const TAU = Math.PI * 2, PI = Math.PI;
   const rand = (s => () => (s = (s + 0x6D2B79F5) | 0, s = Math.imul(s ^ (s >>> 15), s | 1),
@@ -149,8 +149,8 @@
     return s * t.r * (1 + k * (.07 * Math.sin(2 * a + q[0]) + .05 * Math.sin(3 * a + q[1]) + .03 * Math.sin(5 * a + q[2])));
   };
   const small = () => Math.min(W, H) < 560;
-  const wanted = () => small() ? { virus: 1, cancer: 1, bact: 2 } : { virus: 2, cancer: 1, bact: 3 };
-  const tBox = t => {   // where targets may live: away from edges so the hero cells (and labels) can reach them
+  const wanted = () => small() || q > 2 ? { virus: 1, cancer: 1, bact: 2 } : { virus: 2, cancer: 1, bact: 3 };
+  const tBox = t => {   // where targets may live: away from edges so the hero cells can reach them
     const m = RM * 1.25 + t.r;
     return [safe[3] + m, W - safe[1] - m, safe[0] + m, H - safe[2] - m - 60];
   };
@@ -159,33 +159,52 @@
     const t = { type, r, q: ph(), kind: rand() < .6 ? 'rod' : 'cocci', st: 'alive', age: 0, rot: rand() * TAU, vr: (rand() - .5) * .06,
       vx: 0, vy: 0, a: 0, hd: rand() * TAU, p: ph() };
     const [x0, x1, y0, y1] = tBox(t);
-    if (edge) {
-      const e = (rand() * 4) | 0, u = rand();
-      t.x = e === 0 ? -r * 2 : e === 1 ? W + r * 2 : x0 + u * Math.max(0, x1 - x0);
-      t.y = e === 2 ? -r * 2 : e === 3 ? H + r * 2 : y0 + u * Math.max(0, y1 - y0);
+    if (edge) {   // enter from the edge point farthest from everything else, so the field stays balanced
+      let best = -1;
+      for (let i = 0; i < 10; i++) {
+        const e = (rand() * 4) | 0, u = rand();
+        const x = e === 0 ? -r * 2 : e === 1 ? W + r * 2 : x0 + u * Math.max(0, x1 - x0);
+        const y = e === 2 ? -r * 2 : e === 3 ? H + r * 2 : y0 + u * Math.max(0, y1 - y0);
+        let m = 1e9;
+        for (const o of [...targets, ...cells.map(c => ({ x: c.px, y: c.py }))]) m = Math.min(m, Math.hypot(o.x - x, o.y - y));
+        if (m > best) { best = m; t.x = x; t.y = y; }
+      }
       t.a = 0;
     } else { t.x = x0 + (slot ?? rand()) * Math.max(0, x1 - x0); t.y = y0 + rand() * Math.max(0, y1 - y0); t.a = 1; }
     t.sp = sprite(t); targets.push(t); return t;
   }
   function kill(t) { const i = targets.indexOf(t); if (i >= 0) targets.splice(i, 1); respawn.push({ type: t.type, at: T + 22 + rand() * 14 }); }
 
+  // ---------- adaptive quality: step the pixel ratio down (2 > 1.5 > 1), then the target count ----------
+  const coarse = matchMedia('(pointer: coarse)').matches;
+  const DPR = [2, 1.5, 1, 1];
+  let q = 0, slowFor = 0, ema = 16, settleQ = 0;
+  function size(resprite) {
+    dpr = Math.min(window.devicePixelRatio || 1, DPR[q]);
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    if (resprite) for (const t of targets) t.sp = sprite(t);
+  }
+  function adapt(ms, budget) {   // ms: measured interval between drawn frames
+    ema += (ms - ema) * .1;
+    if (settleQ > 0) { settleQ -= ms; return; }
+    slowFor = ema > budget * 1.3 ? slowFor + ms : 0;
+    if (slowFor > 2000 && q < 3) { q++; slowFor = 0; settleQ = 3000; ema = budget; if (q < 3) size(true); }
+  }
+
   // ---------- layout ----------
   function layout() {
     const b = cv.getBoundingClientRect();
-    W = Math.max(1, b.width); H = Math.max(1, b.height); dpr = Math.min(window.devicePixelRatio || 1, 2);
-    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
-    const cs = getComputedStyle(mainEl);
+    W = Math.max(1, b.width); H = Math.max(1, b.height); size();
+    const cs = getComputedStyle(probe);
     safe = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(v => parseFloat(v) || 0);
     const oRT = RT;
     RT = clamp(Math.min(W, H) * .066, 27, 56); RM = RT * 1.75; SP = Math.min(W, H) * .03;
     const port = W < H * .95;
     cells.forEach(c => {
       c.R = c.t ? RT : RM;
-      c.hx = port ? W * (c.t ? .38 : .6) : W * (c.t ? .3 : .68);
-      c.hy = port ? H * (c.t ? .3 : .64) : H * (c.t ? .44 : .56);
+      c.hx = port ? W * (c.t ? .42 : .58) : W * (c.t ? .28 : .72);   // loose home: T cell one half, macrophage the other
+      c.hy = port ? H * (c.t ? .3 : .64) : H * (c.t ? .44 : .54);
       if (!placed || reduce) { c.px = c.hx; c.py = c.hy; c.vx = c.vy = 0; } else { c.px *= W / pW; c.py *= H / pH; }
-      const s = 2 * Math.max(c.R * 1.12, 30);
-      c.el.style.width = c.el.style.height = s + 'px'; c.hs = s / 2;
     });
     if (!placed) {
       const w = wanted();
@@ -209,15 +228,19 @@
   }
 
   // ---------- behaviour ----------
-  const hBox = c => {   // hero centre limits: whole cell, its protrusions and its label stay on screen
+  const hBox = c => {   // hero centre limits: whole cell and its protrusions stay on screen, clear of the legend
     const m = c.R * (c.t ? 1.4 : 1.45) + 8;
-    return [safe[3] + m, W - safe[1] - m, safe[0] + m, H - safe[2] - Math.max(m, c.hs + 46) - 22];
+    return [safe[3] + m, W - safe[1] - m, safe[0] + m, H - safe[2] - m - 64];
   };
   const wander = (c, k) => c.ph[0] + 1.9 * Math.sin(.031 * T * k + c.ph[1]) + 1.3 * Math.sin(.053 * T * k + c.ph[2]) + .7 * Math.sin(.089 * T + c.ph[3]);
   const inside = t => { const [x0, x1, y0, y1] = tBox(t); return t.x > x0 - 20 && t.x < x1 + 20 && t.y > y0 - 20 && t.y < y1 + 20; };
-  function nearest(c, list) {
+  function nearest(c, list) {   // prefers prey in the cell's own half of the field
     let best = null, bd = 1e9;
-    for (const t of list) { const d = Math.hypot(t.x - c.px, t.y - c.py); if (d < bd) { bd = d; best = t; } }
+    for (const t of list) {
+      const own = W >= H * .95 ? (t.x < W / 2) === c.t : (t.y < H / 2) === c.t;
+      const d = Math.hypot(t.x - c.px, t.y - c.py) * (own ? 1 : 1.6);
+      if (d < bd) { bd = d; best = t; }
+    }
     return best;
   }
   function tcell(c, dt) {   // CD8 T cell: amoeboid crawl, scanning pauses, synapse, granule release, serial killing
@@ -297,7 +320,7 @@
       c.slow += ((c.hov ? .1 : 1) - c.slow) * Math.min(1, dt * 4);   // near-stop under the pointer, easy to hit
       const v = settle ? [0, 0] : (c.t ? tcell(c, dt) : macro(c, dt));
       let ax = 0, ay = 0;
-      if (v) { ax = (v[0] * c.slow - c.vx) * .9; ay = (v[1] * c.slow - c.vy) * .9; }
+      if (v) { ax = (v[0] * c.slow - c.vx) * .9 + (c.hx - c.px) * .01; ay = (v[1] * c.slow - c.vy) * .9 + (c.hy - c.py) * .01; }
       const [x0, x1, y0, y1] = hBox(c), sft = c.R, k = SP * 1.8;
       const wall = (p, lo, hi) => lo > hi ? ((lo + hi) / 2 - p) * .5 :
         (p < lo + sft ? k * ((lo + sft - p) / sft) ** 2 : 0) - (p > hi - sft ? k * ((p - hi + sft) / sft) ** 2 : 0);
@@ -539,7 +562,6 @@
         else fade = 1 - Math.min(1, z * 2.2);
       }
       c.s = s; c.f = fade;
-      c.el.style.transform = `translate3d(${(c.x - c.hs).toFixed(1)}px,${(c.y - c.hs).toFixed(1)}px,0)`;
     });
   }
   function render() {
@@ -562,55 +584,72 @@
     }
   }
 
+  let lastDraw = 0;
   function frame(now) {
-    let dt = Math.min(.1, (now - last) / 1000 || 0); last = now;
+    raf = reduce || document.hidden ? 0 : requestAnimationFrame(frame);
+    const gap = coarse || small() ? 1000 / 30 : 1000 / 60;   // phones and touch screens: 30 fps
+    if (gap > 20 && now - lastDraw < gap - 4) return;
+    const ms = now - lastDraw; lastDraw = now;
+    if (!go && ms < 1000) adapt(Math.min(ms, 250), gap);   // long gaps (tab switches) are not slowness
+    let dt = Math.min(.1, ms / 1000 || 0);
     sx += (mx - sx) * Math.min(1, dt * 2.5); sy += (my - sy) * Math.min(1, dt * 2.5);
-    for (const c of cells) c.h += ((c.hov ? 1 : 0) - c.h) * Math.min(1, dt * 7);
+    for (const c of cells) { c.hov = c.hovL || c.hovP; c.h += ((c.hov ? 1 : 0) - c.h) * Math.min(1, dt * 7); }
     if (go) go.z = ease(Math.min(1, (now - go.t0) / 720));
     else while (dt > 0) { const s = Math.min(dt, 1 / 30); T += s; heroPhysics(s, false); world(s); dt -= s; }
     update(); render();
-    raf = reduce || document.hidden ? 0 : requestAnimationFrame(frame);
   }
-  function still() { for (const c of cells) c.h = c.hov ? 1 : 0; update(); render(); }
+  function still() { for (const c of cells) { c.hov = c.hovL || c.hovP; c.h = c.hov ? 1 : 0; } update(); render(); }
   function start() {
     cancelAnimationFrame(raf); raf = 0;
-    if (reduce) still(); else if (!document.hidden) { last = performance.now(); raf = requestAnimationFrame(frame); }
+    if (reduce) still(); else if (!document.hidden) { lastDraw = performance.now(); raf = requestAnimationFrame(frame); }
   }
 
+  // ---------- links: the legend, and the cells themselves ----------
   const hex = h => h && /^#[0-9a-f]{6}$/i.test(h) ? [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16)) : null;
+  const prefetch = c => { if (c.pf || !('pf' in c.el.dataset)) return; c.pf = true; fetch(c.el.href, { credentials: 'same-origin' }).catch(() => { c.pf = false; }); };
+  function open(c) {   // zoom from the cell's current position, then navigate (the crossfade takes over)
+    if (go) return;
+    if (reduce) { location.href = c.el.href; return; }
+    let bg = c.bg, light = false;
+    if (c.bgLight) {   // match the theme the target will pick (its localStorage 'theme', else the system setting)
+      let m = null; try { m = localStorage.getItem('theme'); } catch (_) {}
+      light = m === 'light' || (m !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
+      if (light) bg = c.bgLight;
+    }
+    go = { c, z: 0, t0: performance.now(), bg, light };
+    document.body.classList.add('go');
+    setTimeout(() => { location.href = c.el.href; }, 700);
+  }
+  const hit = (x, y) => {
+    let best = null, bd = 1e9;
+    for (const c of cells) { const d = Math.hypot(x - c.px, y - c.py) / c.R; if (d < 1.2 && d < bd) { bd = d; best = c; } }
+    return best;
+  };
   cells.forEach(c => {
     c.bg = hex(c.el.dataset.bg);
     c.bgLight = hex(c.el.dataset.bgLight);
-    if ('pf' in c.el.dataset) { // warm the HTTP cache so the crossfade starts at once
-      let done = false;
-      const pf = () => { if (done) return; done = true; fetch(c.el.href, { credentials: 'same-origin' }).catch(() => { done = false; }); };
-      ['pointerenter', 'focus', 'touchstart'].forEach(t => c.el.addEventListener(t, pf, { passive: true }));
-    }
-    const on = v => () => { c.hov = v; if (reduce) still(); };
+    const on = v => () => { c.hovL = v; if (v) prefetch(c); if (reduce) still(); };
     c.el.addEventListener('pointerenter', on(true)); c.el.addEventListener('pointerleave', on(false));
-    c.el.addEventListener('focus', () => { if (c.el.matches(':focus-visible')) on(true)(); });
+    c.el.addEventListener('touchstart', () => prefetch(c), { passive: true });
+    c.el.addEventListener('focus', () => { prefetch(c); if (c.el.matches(':focus-visible')) on(true)(); });
     c.el.addEventListener('blur', on(false));
     c.el.addEventListener('click', e => {
-      if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || go) return;
-      if (reduce) return;
-      e.preventDefault();
-      let bg = c.bg, light = false;
-      if (c.bgLight) {   // match the theme the target will pick (its localStorage 'theme', else the system setting)
-        let m = null; try { m = localStorage.getItem('theme'); } catch (_) {}
-        light = m === 'light' || (m !== 'dark' && matchMedia('(prefers-color-scheme: light)').matches);
-        if (light) bg = c.bgLight;
-      }
-      go = { c, z: 0, t0: performance.now(), bg, light };
-      document.body.classList.add('go');
-      setTimeout(() => { location.href = c.el.href; }, 700);
+      if (e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || reduce) return;
+      e.preventDefault(); open(c);
     });
   });
+  addEventListener('pointerdown', e => { const c = !e.target.closest('a') && hit(e.clientX, e.clientY); if (c) prefetch(c); }, { passive: true });
+  addEventListener('click', e => { if (e.target.closest('a') || e.button) return; const c = hit(e.clientX, e.clientY); if (c) open(c); });
   addEventListener('pointermove', e => {
     if (e.pointerType === 'touch') return;
     mx = e.clientX / W * 2 - 1; my = e.clientY / H * 2 - 1;
+    const c = e.target.closest('a') ? null : hit(e.clientX, e.clientY);   // cells slow under the pointer
+    for (const k of cells) { if ((k === c) !== !!k.hovP) { k.hovP = k === c; if (k.hovP) prefetch(k); } }
+    document.body.style.cursor = c ? 'pointer' : '';
+    if (reduce) still();
   }, { passive: true });
   addEventListener('pageshow', e => { // back/forward cache: undo the zoom
-    if (e.persisted) { go = null; document.body.classList.remove('go'); cells.forEach(c => c.hov = false); start(); }
+    if (e.persisted) { go = null; document.body.classList.remove('go'); cells.forEach(c => c.hovL = c.hovP = false); start(); }
   });
   document.addEventListener('visibilitychange', start);   // no work while the tab is hidden
   new ResizeObserver(() => { layout(); if (reduce) still(); }).observe(cv);
