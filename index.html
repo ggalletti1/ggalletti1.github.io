@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'sha256-fVX/S1DCxRXp6tqnGtsG24cxA62nolpNdU/rIHydb1I='; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'sha256-aMNWbv+6XwNNXSExbVs37fYx9IEfc8mzxbZqCe2Mt0E='; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
 <meta name="referrer" content="strict-origin-when-cross-origin">
@@ -16,23 +16,21 @@ body{background:radial-gradient(ellipse 70% 60% at 50% 45%,#07101c 0%,#030609 55
 font:400 13px/1.2 -apple-system,BlinkMacSystemFont,"SF Pro Text","Helvetica Neue","Segoe UI",system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 body::after{content:"";position:fixed;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(0,0,0,.7) 100%)}
 #f{position:fixed;inset:0;width:100%;height:100%;display:block;pointer-events:none}
-.legend{position:fixed;z-index:1;left:0;right:0;bottom:calc(max(14px,env(safe-area-inset-bottom)) + 20px);display:flex;justify-content:center;gap:22px}
-.legend a{display:inline-flex;align-items:center;gap:8px;padding:6px 10px;border-radius:99px;color:rgba(255,255,255,.56);text-decoration:none;
-font-size:12px;font-weight:500;letter-spacing:.03em;-webkit-tap-highlight-color:transparent;outline:0;transition:color .3s,opacity .4s}
+.legend{position:fixed;z-index:1;left:0;right:0;bottom:calc(max(12px,env(safe-area-inset-bottom)) + 8px);display:flex;justify-content:center;gap:clamp(22px,2vw,36px)}
+.legend a{display:inline-flex;align-items:center;gap:.65em;padding:.5em .85em;border-radius:99px;color:rgba(255,255,255,.56);text-decoration:none;
+font-size:clamp(12px,.35vw + 8px,15px);font-weight:500;letter-spacing:.03em;-webkit-tap-highlight-color:transparent;outline:0;transition:color .3s,opacity .4s}
 .legend a:hover,.legend a:focus-visible{color:#fff}
 .legend a:focus-visible{box-shadow:0 0 0 1px rgba(255,255,255,.55)}
-.legend i{width:7px;height:7px;border-radius:50%;background:#e8c566;box-shadow:0 0 8px rgba(232,197,102,.55)}
+.legend i{width:.58em;height:.58em;border-radius:50%;background:#e8c566;box-shadow:0 0 8px rgba(232,197,102,.55)}
 .legend a+a i{background:#76e2a4;box-shadow:0 0 8px rgba(118,226,164,.5)}
-footer{position:fixed;left:0;right:0;bottom:max(14px,env(safe-area-inset-bottom));text-align:center;font-size:10px;letter-spacing:.02em;
-color:rgba(255,255,255,.3);pointer-events:none;transition:opacity .4s}
-body.go footer,body.go .legend a{opacity:0}
+body.go .legend a{opacity:0}
 #safe{position:fixed;inset:0;pointer-events:none;visibility:hidden;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 @keyframes up{from{opacity:0}}
-#f,.legend,footer{animation:up .9s ease both}
+#f,.legend{animation:up .9s ease both}
 body::after{transition:opacity .6s}body.go::after{opacity:0}
 @view-transition{navigation:auto}
 ::view-transition-old(root),::view-transition-new(root){animation-duration:450ms;animation-timing-function:ease}
-@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*),#f,.legend,footer{animation:none!important}}
+@media (prefers-reduced-motion:reduce){::view-transition-group(*),::view-transition-old(*),::view-transition-new(*),#f,.legend{animation:none!important}}
 </style>
 </head>
 <body>
@@ -42,7 +40,6 @@ body::after{transition:opacity .6s}body.go::after{opacity:0}
 <a data-c="tesla" href="/mytesla/" data-bg="#050506" data-bg-light="#f5f5f7" data-pf><i></i>MyTesla</a>
 <a data-c="ref" href="/myreferrals/" data-bg="#050506" data-pf><i></i>MyReferrals</a>
 </nav>
-<footer>Not affiliated with or endorsed by Tesla, xAI or Robinhood.</footer>
 <script src="app.js"></script>
 </body>
 </html>

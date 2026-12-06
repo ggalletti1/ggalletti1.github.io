@@ -6,7 +6,7 @@
   const cv = document.getElementById('f');
   const ctx = cv.getContext('2d');
   const anchors = Array.from(document.querySelectorAll('a[data-c]'));
-  const probe = document.getElementById('safe');
+  const probe = document.getElementById('safe'), legend = document.querySelector('.legend');
   const mq = matchMedia('(prefers-reduced-motion: reduce)');
   const TAU = Math.PI * 2, PI = Math.PI;
   const rand = (s => () => (s = (s + 0x6D2B79F5) | 0, s = Math.imul(s ^ (s >>> 15), s | 1),
@@ -26,7 +26,7 @@
 
   let W = 0, H = 0, dpr = 1, reduce = mq.matches, raf = 0, last = 0, T = 0;
   let mx = 0, my = 0, sx = 0, sy = 0, go = null, RT = 40, RM = 68, SP = 20;
-  let safe = [0, 0, 0, 0], placed = false, pW = 0, pH = 0;
+  let safe = [0, 0, 0, 0], placed = false, pW = 0, pH = 0, floor = 0;
 
   const ph = () => Array.from({ length: 8 }, () => rand() * TAU);
   const cells = anchors.map(el => {
@@ -123,22 +123,22 @@
       else { p.arc(-t.r * .42, 0, t.r * .44, 0, TAU); p.moveTo(t.r * .86, 0); p.arc(t.r * .42, 0, t.r * .44, 0, TAU); }
       g.strokeStyle = rgba(c, .03); g.lineJoin = 'round';
       for (let i = 0; i < 8; i++) { g.lineWidth = t.r * (.1 + .9 * (1 - i / 8) ** 2); g.stroke(p); }
-      g.fillStyle = rgba(c, .2); g.fill(p); g.strokeStyle = rgba(c, .5); g.lineWidth = 1; g.stroke(p);
+      g.fillStyle = rgba(c, .27); g.fill(p); g.strokeStyle = rgba(c, .64); g.lineWidth = 1; g.stroke(p);
     } else if (t.type === 'virus') {
-      draw(blobAt(t.r, 1, t.q), .07, .32, .012);
+      draw(blobAt(t.r, 1, t.q), .09, .42, .014);
       const n = blobAt(t.r * .38, .6, t.q.slice(3));
       g.fillStyle = rgba(DAPI, .12); g.fill(n); g.strokeStyle = rgba(DAPI, .18); g.stroke(n);
       for (let i = 0; i < 9; i++) {   // viral replication puncta, perinuclear
         const a = rand() * TAU, d = t.r * (.42 + rand() * .3), x = Math.cos(a) * d, y = Math.sin(a) * d, s = 1.6 + rand() * 1.4;
         const q = g.createRadialGradient(x, y, 0, x, y, s * 2.2);
-        q.addColorStop(0, rgba(PUNCTA, .6)); q.addColorStop(.4, rgba(PUNCTA, .22)); q.addColorStop(1, rgba(PUNCTA, 0));
+        q.addColorStop(0, rgba(PUNCTA, .72)); q.addColorStop(.4, rgba(PUNCTA, .27)); q.addColorStop(1, rgba(PUNCTA, 0));
         g.fillStyle = q; g.fillRect(x - s * 3, y - s * 3, s * 6, s * 6);
       }
     } else {
-      draw(blobAt(t.r, 2, t.q), .06, .3, .011);
+      draw(blobAt(t.r, 2, t.q), .08, .4, .013);
       const n = blobAt(t.r * .52, 1.6, t.q.slice(2));   // large, dark, irregular nucleus
       g.fillStyle = 'rgba(0,0,0,.42)'; g.fill(n); g.fillStyle = rgba(CAN, .05); g.fill(n);
-      g.strokeStyle = rgba(CAN, .26); g.stroke(n);
+      g.strokeStyle = rgba(CAN, .34); g.stroke(n);
       for (let i = 0; i < 2; i++) { const x = (rand() - .5) * t.r * .4, y = (rand() - .5) * t.r * .4; g.fillStyle = rgba(CAN, .16); g.beginPath(); g.arc(x, y, t.r * .06, 0, TAU); g.fill(); }
     }
     return o;
@@ -152,7 +152,7 @@
   const wanted = () => small() || q > 2 ? { virus: 1, cancer: 1, bact: 2 } : { virus: 2, cancer: 1, bact: 3 };
   const tBox = t => {   // where targets may live: away from edges so the hero cells can reach them
     const m = RM * 1.25 + t.r;
-    return [safe[3] + m, W - safe[1] - m, safe[0] + m, H - safe[2] - m - 60];
+    return [safe[3] + m, W - safe[1] - m, safe[0] + m, floor - m];
   };
   function spawn(type, edge, slot) {
     const r = type === 'cancer' ? RT * 1.55 : type === 'virus' ? RT * 1.08 : RT * (.3 + rand() * .07);
@@ -197,13 +197,15 @@
     W = Math.max(1, b.width); H = Math.max(1, b.height); size();
     const cs = getComputedStyle(probe);
     safe = [cs.paddingTop, cs.paddingRight, cs.paddingBottom, cs.paddingLeft].map(v => parseFloat(v) || 0);
+    floor = legend.getBoundingClientRect().top - 6;   // cells and targets stay just above the legend
     const oRT = RT;
     RT = clamp(Math.min(W, H) * .066, 27, 56); RM = RT * 1.75; SP = Math.min(W, H) * .03;
     const port = W < H * .95;
     cells.forEach(c => {
       c.R = c.t ? RT : RM;
       c.hx = port ? W * (c.t ? .42 : .58) : W * (c.t ? .28 : .72);   // loose home: T cell one half, macrophage the other
-      c.hy = port ? H * (c.t ? .3 : .64) : H * (c.t ? .44 : .54);
+      c.hy = port ? floor * (c.t ? .3 : .7) : floor * (c.t ? .4 : .6);
+      c.kx = port ? 0 : .01; c.ky = port ? .01 : 0;   // the bias pulls on one axis only
       if (!placed || reduce) { c.px = c.hx; c.py = c.hy; c.vx = c.vy = 0; } else { c.px *= W / pW; c.py *= H / pH; }
     });
     if (!placed) {
@@ -228,9 +230,9 @@
   }
 
   // ---------- behaviour ----------
-  const hBox = c => {   // hero centre limits: whole cell and its protrusions stay on screen, clear of the legend
+  const hBox = c => {   // hero centre limits: whole cell and its protrusions stay on screen, above the legend
     const m = c.R * (c.t ? 1.4 : 1.45) + 8;
-    return [safe[3] + m, W - safe[1] - m, safe[0] + m, H - safe[2] - m - 64];
+    return [safe[3] + m, W - safe[1] - m, safe[0] + m, floor - m];
   };
   const wander = (c, k) => c.ph[0] + 1.9 * Math.sin(.031 * T * k + c.ph[1]) + 1.3 * Math.sin(.053 * T * k + c.ph[2]) + .7 * Math.sin(.089 * T + c.ph[3]);
   const inside = t => { const [x0, x1, y0, y1] = tBox(t); return t.x > x0 - 20 && t.x < x1 + 20 && t.y > y0 - 20 && t.y < y1 + 20; };
@@ -320,11 +322,15 @@
       c.slow += ((c.hov ? .1 : 1) - c.slow) * Math.min(1, dt * 4);   // near-stop under the pointer, easy to hit
       const v = settle ? [0, 0] : (c.t ? tcell(c, dt) : macro(c, dt));
       let ax = 0, ay = 0;
-      if (v) { ax = (v[0] * c.slow - c.vx) * .9 + (c.hx - c.px) * .01; ay = (v[1] * c.slow - c.vy) * .9 + (c.hy - c.py) * .01; }
+      if (v) { ax = (v[0] * c.slow - c.vx) * .9 + (c.hx - c.px) * c.kx; ay = (v[1] * c.slow - c.vy) * .9 + (c.hy - c.py) * c.ky; }
       const [x0, x1, y0, y1] = hBox(c), sft = c.R, k = SP * 1.8;
       const wall = (p, lo, hi) => lo > hi ? ((lo + hi) / 2 - p) * .5 :
         (p < lo + sft ? k * ((lo + sft - p) / sft) ** 2 : 0) - (p > hi - sft ? k * ((p - hi + sft) / sft) ** 2 : 0);
       ax += wall(c.px, x0, x1); ay += wall(c.py, y0, y1);
+      for (const t of targets) if (t !== c.tg && t.a > .3) {   // soft separation from targets it is not engaging
+        const dx = c.px - t.x, dy = c.py - t.y, d = Math.hypot(dx, dy) || 1, m = c.R * 1.3 + tRad(t, Math.atan2(dy, dx)) + 14;
+        if (d < m) { const f = k * 1.2 * (1 - d / m); ax += dx / d * f; ay += dy / d * f; }
+      }
       const o = c === TC ? MC : TC, dx = c.px - o.px, dy = c.py - o.py, d = Math.hypot(dx, dy) || 1, min = (c.R + o.R) * 1.3 + 50;
       if (d < min * 1.5) { const f = k * 5 * (1 - d / (min * 1.5)) ** 2; ax += dx / d * f; ay += dy / d * f; }
       c.ax = ax; c.ay = ay;
@@ -360,13 +366,18 @@
         const [x0, x1, y0, y1] = tBox(t), k = SP * .5;
         const wall = (p, lo, hi) => lo > hi ? ((lo + hi) / 2 - p) * .3 : (p < lo ? k * Math.min(2, (lo - p) / 60) : 0) - (p > hi ? k * Math.min(2, (p - hi) / 60) : 0);
         ax += wall(t.x, x0, x1); ay += wall(t.y, y0, y1);
+        const push = (dx, dy, m, f) => {
+          const d = Math.hypot(dx, dy) || 1; if (d >= m) return;
+          ax += dx / d * k * (1 - d / m) * f; ay += dy / d * k * (1 - d / m) * f;
+          const e = (m - d) * Math.min(1, dt * 1.5) * .5; t.x += dx / d * e; t.y += dy / d * e;   // ease apart, no snapping
+        };
         for (const o of targets) if (o !== t) {
-          const dx = t.x - o.x, dy = t.y - o.y, d = Math.hypot(dx, dy) || 1, m = t.r + o.r + 30;
-          if (d < m) { ax += dx / d * k * (1 - d / m) * 2; ay += dy / d * k * (1 - d / m) * 2; }
+          const a = Math.atan2(t.y - o.y, t.x - o.x);
+          push(t.x - o.x, t.y - o.y, tRad(t, a + PI) + tRad(o, a) + 24, 3);
         }
-        for (const c of cells) if (c.tg !== t) {   // drift out from under the hero cells
-          const dx = t.x - c.px, dy = t.y - c.py, d = Math.hypot(dx, dy) || 1, m = c.R * 1.3 + t.r;
-          if (d < m) { ax += dx / d * k * (1 - d / m) * 3; ay += dy / d * k * (1 - d / m) * 3; }
+        for (const c of cells) if (c.tg !== t) {   // never under a hero cell unless it is being engaged
+          const a = Math.atan2(t.y - c.py, t.x - c.px);
+          push(t.x - c.px, t.y - c.py, c.R * 1.3 + tRad(t, a + PI) + 14, 5);
         }
         t.vx += ax * dt; t.vy += ay * dt; t.x += t.vx * dt; t.y += t.vy * dt;
       } else if (t.st === 'held') { t.vx = t.vy = 0; }
@@ -386,6 +397,10 @@
     for (let i = bodies.length - 1; i >= 0; i--) {
       const b = bodies[i]; b.age += dt;
       if (!b.held) { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - dt * .3; b.vy *= 1 - dt * .3; }
+      if (!b.held) for (const c of cells) if (c.tg !== b) {   // apoptotic bodies ease out from under the hero cells too
+        const dx = b.x - c.px, dy = b.y - c.py, d = Math.hypot(dx, dy) || 1, m = c.R * 1.3 + b.r + 8;
+        if (d < m) { const e = (m - d) * Math.min(1, dt * 1.2); b.x += dx / d * e; b.y += dy / d * e; }
+      }
       if (b.age > 90 && !b.held) bodies.splice(i, 1);
     }
     for (let i = respawn.length - 1; i >= 0; i--) if (T >= respawn[i].at) {
@@ -403,7 +418,7 @@
   function drawTargets(fade) {
     ctx.globalCompositeOperation = 'source-over';
     for (const t of targets) {
-      let s = 1, al = .85 * t.a * fade;
+      let s = 1, al = t.a * fade;
       if (t.st === 'dying') { s = 1 - .22 * sstep(0, 4, t.age); al *= 1 - .35 * sstep(5, 9, t.age); }
       const S = t.sp.width / dpr * s;
       ctx.save(); ctx.globalAlpha = al; ctx.translate(t.x, t.y); ctx.rotate(t.rot);
@@ -423,7 +438,7 @@
       if (b.held && b === MC.tg && MC.ek >= 1) continue;
       const a = Math.min(1, b.age / 1.5) * (1 - sstep(70, 90, b.age)) * fade;
       const p = shape(b.x, b.y, ang => b.r * (1 + .08 * Math.sin(2 * ang + b.q[0]) + .05 * Math.sin(3 * ang + b.q[1])), 28);
-      ctx.globalAlpha = a; ctx.fillStyle = rgba(b.col, .1); ctx.fill(p); ctx.strokeStyle = rgba(b.col, .34); ctx.lineWidth = 1; ctx.stroke(p);
+      ctx.globalAlpha = a; ctx.fillStyle = rgba(b.col, .12); ctx.fill(p); ctx.strokeStyle = rgba(b.col, .42); ctx.lineWidth = 1; ctx.stroke(p);
     }
     ctx.globalAlpha = 1;
   }
@@ -510,10 +525,10 @@
       return r;
     }, 150);
     ctx.globalAlpha = c.f;
-    underlay(body, [3, 11, 7]);
-    glow(body, GFP, R, .007 * (1 + .7 * h), .009 * (1 + .5 * h), 18);
+    underlay(body, [7, 24, 16]);
+    glow(body, GFP, R, .007 * (1 + .7 * h), .013 * (1 + .5 * h), 18);
     let g = ctx.createRadialGradient(x, y, 0, x, y, R * 1.1);
-    g.addColorStop(0, rgba(GFP, .025)); g.addColorStop(.6, rgba(GFP, .045 + .02 * h)); g.addColorStop(1, rgba(GFP, .13));
+    g.addColorStop(0, rgba(GFP, .07)); g.addColorStop(.6, rgba(GFP, .085 + .02 * h)); g.addColorStop(1, rgba(GFP, .16));
     ctx.fillStyle = g; ctx.fill(body);
     ctx.save(); ctx.clip(body);
     // phagosomes: the cargo fades as it is digested
