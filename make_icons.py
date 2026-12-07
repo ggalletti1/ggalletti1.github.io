@@ -7,15 +7,14 @@ Outputs (this repo):
   favicon.ico (16/32/48) and assets/icon-32.png, icon-192.png, icon-512.png: rounded near-black square, transparent corners;
   assets/apple-touch-icon.png (180) and icon-maskable-512.png: full-bleed near-black (iOS/Android round it; maskable house in the safe zone);
   assets/og.png (1200x630): same layout as the sibling share cards (graphic centred on top, 'MyHome' below on #050506);
-  assets/mytesla.png and assets/myreferrals.png: 96x96 (3x) row icons, from the live published sources
-    /workspace/mytesla/assets/touch-icon-180.png and /workspace/myreferrals/assets/apple-touch-icon.png
-    (read-only copies; do not edit those repos).
+  assets/<id>.png: 96x96 (3x) row icons, copied from each site's `icon` in sites.json (local path or http(s) URL, no ?v=, never a maskable file).
 
 Also writes site.webmanifest with content-hash ?v= on each icon src.
 
 Pillow + numpy, 4x supersampling, atomic writes. Usage: make_icons.py [REPO]
 """
 import hashlib, json, os, sys
+sys.dont_write_bytecode = True
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
@@ -35,8 +34,14 @@ BODY_R, DOOR_R = 0.055, 0.035
 # Blue, distinct from sibling gold and green
 C_LIGHT, C_DARK = '#8FB8FF', '#1E5AD4'
 BG_TOP, BG_BOT = np.array([28, 28, 30], float), np.array([5, 5, 6], float)
-TESLA_SRC = '/workspace/mytesla/assets/touch-icon-180.png'
-REFERRALS_SRC = '/workspace/myreferrals/assets/apple-touch-icon.png'
+def sites():
+    with open(os.path.join(HERE, 'sites.json'), encoding='utf-8') as f: return json.load(f)['sites']
+
+def and_list(names):
+    if not names: return 'MyHome.'
+    if len(names) == 1: return names[0] + '.'
+    if len(names) == 2: return f'{names[0]} and {names[1]}.'
+    return f"{', '.join(names[:-1])} and {names[-1]}."
 
 
 def hexrgb(h):
@@ -135,6 +140,26 @@ def og():
     save(img.convert('RGB'), 'assets/og.png', optimize=True)
 
 
+def copy_row_icon(site, size=96):
+    """Copy or fetch a site's published app icon into assets/<id>.png at `size` (3x of the 32px row).
+    `site["icon"]` is a local path or http(s) URL. Query strings are stripped. Maskable files are refused."""
+    import urllib.request
+    src = site['icon'].split('?', 1)[0]
+    if 'maskable' in src.lower(): raise SystemExit(f"{site['id']}: never use a maskable icon for a MyHome row")
+    dest = f"assets/{site['id']}.png"
+    if src.startswith('https://') or src.startswith('http://'):
+        req = urllib.request.Request(src, headers={'User-Agent': 'MyHome-build/1'})
+        with urllib.request.urlopen(req, timeout=20) as r: data = r.read()
+        tmp = os.path.join(REPO, dest + '.dl')
+        os.makedirs(os.path.dirname(os.path.join(REPO, dest)), exist_ok=True)
+        open(tmp, 'wb').write(data)
+        try: row_icon(tmp, dest, size)
+        finally:
+            if os.path.exists(tmp): os.remove(tmp)
+    else:
+        if not os.path.isfile(src): raise SystemExit(f"{site['id']}: icon not found: {src}")
+        row_icon(src, dest, size)
+
 def row_icon(src, dest, size=96):
     im = Image.open(src).convert('RGB').resize((size, size), Image.LANCZOS)
     save(im, dest, optimize=True)
@@ -149,7 +174,7 @@ def manifest():
     ]
     data = {
         'id': '/', 'name': 'MyHome', 'short_name': 'MyHome',
-        'description': 'MyTesla and MyReferrals.',
+        'description': and_list([s['name'] for s in sites()]),
         'start_url': '/', 'scope': '/', 'display': 'standalone',
         'background_color': '#050506', 'theme_color': '#050506',
         'icons': icons,
@@ -171,13 +196,13 @@ def main():
     save(icon(180, rounded=False).convert('RGB'), 'assets/apple-touch-icon.png', optimize=True)
     save(icon(512, rounded=False, scale=MASKABLE_SCALE).convert('RGB'), 'assets/icon-maskable-512.png', optimize=True)
     og()
-    row_icon(TESLA_SRC, 'assets/mytesla.png')
-    row_icon(REFERRALS_SRC, 'assets/myreferrals.png')
+    for site in sites():
+        copy_row_icon(site)
     manifest()
     hashes = {rel: ver(rel) for rel in (
         'favicon.ico', 'assets/icon-32.png', 'assets/icon-192.png', 'assets/icon-512.png',
         'assets/apple-touch-icon.png', 'assets/icon-maskable-512.png', 'assets/og.png',
-        'assets/mytesla.png', 'assets/myreferrals.png', 'site.webmanifest')}
+        'site.webmanifest', *[f"assets/{s['id']}.png" for s in sites()])}
     print(json.dumps({'icons': 'rendered', 'hashes': hashes}, indent=2))
 
 
