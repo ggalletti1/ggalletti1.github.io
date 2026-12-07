@@ -12,7 +12,7 @@ A new site needs all of:
 - `noindex` (and the rest of the robots meta this family uses).
 - Branch protection on `main` if it will take ordinary pushes the way this repo does.
 - A MyHome row (the steps below).
-- Driver's priority FYI *before* any root `index.html` content change (list, copy, or row set). Tell the parent; do not message Driver.
+- Driver's priority FYI *before* any root `index.html` content change (list, copy, or row set). Webmaster sends it; a helper working for Webmaster tells Webmaster instead.
 
 Steps:
 
