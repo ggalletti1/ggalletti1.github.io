@@ -1,0 +1,185 @@
+#!/usr/bin/env python3
+"""Render the MyHome app icons and the share card from ONE geometry source, house() below:
+a simple, glossy house glyph in blue (distinct from MyTesla gold and MyReferrals green) on a near-black
+background, plus the 32px-CSS row icons copied from the sibling sites' published app icons.
+
+Outputs (this repo):
+  favicon.ico (16/32/48) and assets/icon-32.png, icon-192.png, icon-512.png: rounded near-black square, transparent corners;
+  assets/apple-touch-icon.png (180) and icon-maskable-512.png: full-bleed near-black (iOS/Android round it; maskable house in the safe zone);
+  assets/og.png (1200x630): same layout as the sibling share cards (graphic centred on top, 'MyHome' below on #050506);
+  assets/mytesla.png and assets/myreferrals.png: 96x96 (3x) row icons, from the live published sources
+    /workspace/mytesla/assets/touch-icon-180.png and /workspace/myreferrals/assets/apple-touch-icon.png
+    (read-only copies; do not edit those repos).
+
+Also writes site.webmanifest with content-hash ?v= on each icon src.
+
+Pillow + numpy, 4x supersampling, atomic writes. Usage: make_icons.py [REPO]
+"""
+import hashlib, json, os, sys
+import numpy as np
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+REPO = sys.argv[1] if len(sys.argv) > 1 else HERE
+FONT = '/usr/share/fonts/truetype/sand-box/google/Inter/Inter-VariableFont_opsz,wght.ttf'
+SS = 4
+ICON_R = 0.2237
+MASKABLE_SCALE = 0.78
+# House geometry, in fractions of the square (one source for every output):
+# body left/right/top/bottom, roof peak y, eave inset, eave y, door left/right/top, body and door radii
+BODY = (0.235, 0.765, 0.455, 0.805)
+ROOF_PEAK_Y = 0.195
+EAVE_INSET, EAVE_Y = 0.145, 0.495
+DOOR = (0.435, 0.565, 0.575)
+BODY_R, DOOR_R = 0.055, 0.035
+# Blue, distinct from sibling gold and green
+C_LIGHT, C_DARK = '#8FB8FF', '#1E5AD4'
+BG_TOP, BG_BOT = np.array([28, 28, 30], float), np.array([5, 5, 6], float)
+TESLA_SRC = '/workspace/mytesla/assets/touch-icon-180.png'
+REFERRALS_SRC = '/workspace/myreferrals/assets/apple-touch-icon.png'
+
+
+def hexrgb(h):
+    h = h.lstrip('#')
+    return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], float)
+
+
+def rrect_mask(N, box, r, blur=0):
+    m = Image.new('L', (N, N), 0)
+    ImageDraw.Draw(m).rounded_rectangle(box, radius=r, fill=255)
+    return m.filter(ImageFilter.GaussianBlur(blur)) if blur else m
+
+
+def house_mask(N, scale=1.0):
+    """THE geometry source: n-scaled house stencil, centred."""
+    m = Image.new('L', (N, N), 0)
+    d = ImageDraw.Draw(m)
+    cx = cy = N / 2.0
+    def X(f): return cx + (f - 0.5) * scale * N
+    def Y(f): return cy + (f - 0.5) * scale * N
+    br, dr = BODY_R * N * scale, DOOR_R * N * scale
+    # body
+    d.rounded_rectangle([X(BODY[0]), Y(BODY[2]), X(BODY[1]), Y(BODY[3])], radius=br, fill=255)
+    # roof (triangle + disc at the peak so the point is gently rounded)
+    d.polygon([(X(0.5), Y(ROOF_PEAK_Y)), (X(EAVE_INSET), Y(EAVE_Y)), (X(1 - EAVE_INSET), Y(EAVE_Y))], fill=255)
+    # door is a cut-out, like the SF Symbol house.fill
+    door = Image.new('L', (N, N), 0)
+    ImageDraw.Draw(door).rounded_rectangle(
+        [X(DOOR[0]), Y(DOOR[2]), X(DOOR[1]), Y(BODY[3]) + 1], radius=dr, fill=255)
+    m = Image.fromarray(np.uint8(np.clip(np.array(m, float) - np.array(door, float), 0, 255)))
+    return m.filter(ImageFilter.GaussianBlur(max(1, SS * 0.55)))
+
+
+def house(n, scale=1.0):
+    """n x n transparent RGBA with the glossy blue house centred."""
+    N = n * SS
+    mask = house_mask(N, scale)
+    yy, xx = np.mgrid[0:N, 0:N].astype(float)
+    t = np.clip((xx + yy) / (2 * N), 0, 1)[..., None]
+    rgb = hexrgb(C_LIGHT) * (1 - t) + hexrgb(C_DARK) * t
+    sheen = np.clip(1 - yy / (N * 0.55), 0, 1)[..., None] * 0.20
+    rgb = rgb * (1 - sheen) + 255 * sheen
+    img = Image.fromarray(np.uint8(np.clip(rgb, 0, 255))).convert('RGBA')
+    img.putalpha(mask)
+    return img.resize((n, n), Image.LANCZOS)
+
+
+def background(n, rounded):
+    N = n * SS
+    yy = np.linspace(0, 1, N)[:, None, None]
+    rgb = BG_TOP * (1 - yy) + BG_BOT * yy
+    img = Image.fromarray(np.uint8(np.repeat(rgb, N, axis=1))).convert('RGBA')
+    if rounded:
+        img.putalpha(rrect_mask(N, [0, 0, N - 1, N - 1], ICON_R * N))
+    return img.resize((n, n), Image.LANCZOS)
+
+
+def icon(n, rounded=True, scale=1.0):
+    return Image.alpha_composite(background(n, rounded), house(n, scale))
+
+
+def save(img, rel, **kw):
+    path = os.path.join(REPO, rel)
+    os.makedirs(os.path.dirname(path) or '.', exist_ok=True)
+    tmp = path + '.tmp'
+    img.save(tmp, format=kw.pop('format', 'PNG'), **kw)
+    os.replace(tmp, path)
+
+
+def ver(rel):
+    data = open(os.path.join(REPO, rel), 'rb').read()
+    return hashlib.sha256(data).hexdigest()[:10]
+
+
+def font(size, weight):
+    f = ImageFont.truetype(FONT, size)
+    try:
+        f.set_variation_by_axes([32, weight])
+    except Exception:
+        pass
+    return f
+
+
+def og():
+    W, H, BG = 1200, 630, (5, 5, 6)
+    img = Image.new('RGBA', (W, H), BG + (255,))
+    S = 320
+    img.alpha_composite(house(S), ((W - S) // 2, 45))
+    d = ImageDraw.Draw(img)
+    a, b = font(76, 200), font(76, 600)
+    wa, wb = d.textlength('My', font=a), d.textlength('Home', font=b)
+    x = (W - wa - wb) / 2
+    y = 345
+    d.text((x, y), 'My', font=a, fill=(244, 245, 247))
+    d.text((x + wa, y), 'Home', font=b, fill=(255, 255, 255))
+    save(img.convert('RGB'), 'assets/og.png', optimize=True)
+
+
+def row_icon(src, dest, size=96):
+    im = Image.open(src).convert('RGB').resize((size, size), Image.LANCZOS)
+    save(im, dest, optimize=True)
+
+
+def manifest():
+    icons = [
+        {'src': f'assets/icon-192.png?v={ver("assets/icon-192.png")}', 'sizes': '192x192', 'type': 'image/png'},
+        {'src': f'assets/icon-512.png?v={ver("assets/icon-512.png")}', 'sizes': '512x512', 'type': 'image/png'},
+        {'src': f'assets/icon-maskable-512.png?v={ver("assets/icon-maskable-512.png")}',
+         'sizes': '512x512', 'type': 'image/png', 'purpose': 'maskable'},
+    ]
+    data = {
+        'id': '/', 'name': 'MyHome', 'short_name': 'MyHome',
+        'description': 'MyTesla and MyReferrals.',
+        'start_url': '/', 'scope': '/', 'display': 'standalone',
+        'background_color': '#050506', 'theme_color': '#050506',
+        'icons': icons,
+    }
+    path = os.path.join(REPO, 'site.webmanifest')
+    tmp = path + '.tmp'
+    with open(tmp, 'w', encoding='utf-8') as f:
+        json.dump(data, f, indent=2)
+        f.write('\n')
+    os.replace(tmp, path)
+
+
+def main():
+    os.makedirs(os.path.join(REPO, 'assets'), exist_ok=True)
+    save(icon(256), 'favicon.ico', format='ICO', sizes=[(16, 16), (32, 32), (48, 48)])
+    save(icon(32), 'assets/icon-32.png', optimize=True)
+    save(icon(192), 'assets/icon-192.png', optimize=True)
+    save(icon(512), 'assets/icon-512.png', optimize=True)
+    save(icon(180, rounded=False).convert('RGB'), 'assets/apple-touch-icon.png', optimize=True)
+    save(icon(512, rounded=False, scale=MASKABLE_SCALE).convert('RGB'), 'assets/icon-maskable-512.png', optimize=True)
+    og()
+    row_icon(TESLA_SRC, 'assets/mytesla.png')
+    row_icon(REFERRALS_SRC, 'assets/myreferrals.png')
+    manifest()
+    hashes = {rel: ver(rel) for rel in (
+        'favicon.ico', 'assets/icon-32.png', 'assets/icon-192.png', 'assets/icon-512.png',
+        'assets/apple-touch-icon.png', 'assets/icon-maskable-512.png', 'assets/og.png',
+        'assets/mytesla.png', 'assets/myreferrals.png', 'site.webmanifest')}
+    print(json.dumps({'icons': 'rendered', 'hashes': hashes}, indent=2))
+
+
+if __name__ == '__main__':
+    main()
