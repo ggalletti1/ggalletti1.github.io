@@ -37,13 +37,6 @@ BG_TOP, BG_BOT = np.array([28, 28, 30], float), np.array([5, 5, 6], float)
 def sites():
     with open(os.path.join(HERE, 'sites.json'), encoding='utf-8') as f: return json.load(f)['sites']
 
-def and_list(names):
-    if not names: return 'MyHome.'
-    if len(names) == 1: return names[0] + '.'
-    if len(names) == 2: return f'{names[0]} and {names[1]}.'
-    return f"{', '.join(names[:-1])} and {names[-1]}."
-
-
 def hexrgb(h):
     h = h.lstrip('#')
     return np.array([int(h[i:i + 2], 16) for i in (0, 2, 4)], float)
@@ -174,7 +167,7 @@ def manifest():
     ]
     data = {
         'id': '/', 'name': 'MyHome', 'short_name': 'MyHome',
-        'description': and_list([s['name'] for s in sites()]),
+        'description': 'Homepage',
         'start_url': '/', 'scope': '/', 'display': 'standalone',
         'background_color': '#050506', 'theme_color': '#050506',
         'icons': icons,

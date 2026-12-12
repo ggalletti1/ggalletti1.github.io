@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'sha256-SREix9zPMZHrSuo8zRSjb672r1gsHIh96MJuaZq6iJo=' 'sha256-7TSIFr0zj+CDytYQsUqIOfiw70XRNGMwDtRJHfq+V/U='; img-src 'self'; manifest-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'sha256-SREix9zPMZHrSuo8zRSjb672r1gsHIh96MJuaZq6iJo=' 'sha256-CsQr16LzSeq0ZrjlifbfiDIJ+IeyDejdkmwdC3vUSbA='; img-src 'self'; manifest-src 'self'; connect-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'">
 <style>@view-transition{navigation:auto}</style>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex, nofollow">
@@ -10,7 +10,7 @@
 <meta name="color-scheme" content="light dark">
 <meta name="theme-color" content="#f5f5f7" media="(prefers-color-scheme: light)">
 <meta name="theme-color" content="#050506" media="(prefers-color-scheme: dark)">
-<meta name="description" content="MyTesla and MyReferrals.">
+<meta name="description" content="Homepage">
 <title>MyHome</title>
 <meta name="application-name" content="MyHome">
 <meta name="apple-mobile-web-app-title" content="MyHome">
@@ -19,11 +19,11 @@
 <link rel="icon" href="favicon.ico?v=34c7ae9f13" sizes="16x16 32x32 48x48">
 <link rel="icon" href="assets/icon-32.png?v=88dc3f8d64" type="image/png" sizes="32x32">
 <link rel="apple-touch-icon" href="assets/apple-touch-icon.png?v=af8b632302" sizes="180x180">
-<link rel="manifest" href="site.webmanifest?v=b82e797965">
+<link rel="manifest" href="site.webmanifest?v=c2595dd9c9">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="MyHome">
 <meta property="og:title" content="MyHome">
-<meta property="og:description" content="MyTesla and MyReferrals.">
+<meta property="og:description" content="Homepage">
 <meta property="og:url" content="https://ggalletti1.github.io/">
 <meta property="og:image" content="https://ggalletti1.github.io/assets/og.png?v=8907c6b5e5">
 <meta property="og:image:width" content="1200">
@@ -31,7 +31,7 @@
 <meta property="og:image:alt" content="MyHome: a blue house on a dark background">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="MyHome">
-<meta name="twitter:description" content="MyTesla and MyReferrals.">
+<meta name="twitter:description" content="Homepage">
 <meta name="twitter:image" content="https://ggalletti1.github.io/assets/og.png?v=8907c6b5e5">
 <style>
 :root{--bg:#f5f5f7;--group:#fff;--fg:#1d1d1f;--mute:#6e6e73;--sep:rgba(60,60,67,.12);--hover:rgba(60,60,67,.06);--active:rgba(60,60,67,.1);--chev:#c7c7cc;--ring:#0071e3;--r:12px}
@@ -56,6 +56,15 @@ h1{margin:0 0 12px;font:700 34px/1.1 -apple-system,BlinkMacSystemFont,"SF Pro Di
 .row:first-child:focus-visible{border-radius:var(--r) var(--r) 0 0}
 .row:last-child:focus-visible{border-radius:0 0 var(--r) var(--r)}
 .row:only-child:focus-visible{border-radius:var(--r)}
+[hidden]{display:none!important}
+.push{margin-top:24px}
+.act{display:block;width:100%;margin:0;padding:12px 16px;min-height:44px;border:0;background:none;color:var(--ring);font:inherit;text-align:left;cursor:pointer;-webkit-tap-highlight-color:transparent;outline:0}
+@media(hover:hover){.act:hover{background:var(--hover)}}
+.act:active{background:var(--active)}
+.act:disabled{opacity:.5;cursor:wait}
+.act:focus-visible{outline:2px solid var(--ring);outline-offset:-2px;border-radius:var(--r)}
+.note{margin:7px 16px 0;color:var(--mute);font-size:13px;line-height:1.35}
+.code{display:block;width:100%;box-sizing:border-box;margin-top:8px;padding:10px 12px;border:0;border-radius:var(--r);background:var(--group);color:var(--fg);font:12px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;word-break:break-all;resize:none}
 @keyframes in{from{opacity:0}}
 @media(prefers-reduced-motion:reduce){.wrap{animation:none}
 ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}}
@@ -66,9 +75,14 @@ h1{margin:0 0 12px;font:700 34px/1.1 -apple-system,BlinkMacSystemFont,"SF Pro Di
 <main class="wrap">
 <h1>MyHome</h1>
 <div class="sites">
-<a class="row" href="/mytesla/"><img class="icon" src="assets/mytesla.png?v=d5c2662bb1" width="32" height="32" alt=""><span><span class="name">MyTesla</span><span class="line">My Tesla in three rings, updated daily.</span></span><span class="chev" aria-hidden="true"></span></a>
-<a class="row" href="/myreferrals/"><img class="icon" src="assets/myreferrals.png?v=7e7bdd06b4" width="32" height="32" alt=""><span><span class="name">MyReferrals</span><span class="line">Perks, on me.</span></span><span class="chev" aria-hidden="true"></span></a>
+<a class="row" href="/myreferrals/"><img class="icon" src="assets/myreferrals.png?v=e8ef78f80d" width="32" height="32" alt=""><span><span class="name">MyReferrals</span><span class="line">Perks, on me.</span></span><span class="chev" aria-hidden="true"></span></a>
+<a class="row" href="/mytesla/"><img class="icon" src="assets/mytesla.png?v=d5c2662bb1" width="32" height="32" alt=""><span><span class="name">MyTesla</span><span class="line">Everything about my Tesla in three rings.</span></span><span class="chev" aria-hidden="true"></span></a>
 </div>
+<section class="push" id="push" hidden>
+<div class="sites"><button class="act" id="push-on" type="button" hidden>Turn On MyTesla Notifications</button><button class="act" id="push-copy" type="button" hidden>Copy Pairing Code</button></div>
+<p class="note" id="push-msg" role="status" aria-live="polite" hidden></p>
+<textarea class="code" id="push-code" rows="4" readonly hidden aria-label="Pairing code" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>
+</section>
 </main>
 <script src="app.js"></script>
 </body>

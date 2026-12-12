@@ -2,7 +2,7 @@
   "id": "/",
   "name": "MyHome",
   "short_name": "MyHome",
-  "description": "MyTesla and MyReferrals.",
+  "description": "Homepage",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

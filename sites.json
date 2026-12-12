@@ -1,18 +1,18 @@
 {
   "sites": [
     {
-      "id": "mytesla",
-      "name": "MyTesla",
-      "path": "/mytesla/",
-      "line": "My Tesla in three rings, updated daily.",
-      "icon": "/workspace/mytesla/assets/touch-icon-180.png"
-    },
-    {
       "id": "myreferrals",
       "name": "MyReferrals",
       "path": "/myreferrals/",
       "line": "Perks, on me.",
       "icon": "/workspace/myreferrals/assets/apple-touch-icon.png"
+    },
+    {
+      "id": "mytesla",
+      "name": "MyTesla",
+      "path": "/mytesla/",
+      "line": "Everything about my Tesla in three rings.",
+      "icon": "/workspace/mytesla/assets/touch-icon-180.png"
     }
   ]
 }

@@ -3,8 +3,9 @@
 
 Reads sites.json and home.css, copies each site's published app icon into
 assets/<id>.png, renders the house favicon / apple-touch / og / manifest,
-writes index.html (CSP hashes, og:description, ?v= pins on icons and the
-manifest), and runs the checks.
+writes index.html (rows sorted A-Z by name, CSP hashes, ?v= pins on icons and
+the manifest), and runs the checks, including the push worker test (node test_sw.cjs).
+sw.js (push-only MyTesla alerts), app.js and data/push-config.json are hand-kept files.
 
 Usage: python3 build.py
        python3 build.py /workspace/ggalletti1.github.io
@@ -12,13 +13,14 @@ Does not commit or push. Does not touch .well-known/, callback/, or .nojekyll.
 """
 from __future__ import annotations
 import sys; sys.dont_write_bytecode = True
-import hashlib, json, os, re, sys
+import hashlib, json, os, re, subprocess, sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = sys.argv[1] if len(sys.argv) > 1 else HERE
 
 VIEW_TRANSITION = '@view-transition{navigation:auto}'
-RESERVED = {'.well-known', 'callback', '.nojekyll'}
+RESERVED = {'.well-known', 'callback', '.nojekyll', 'data', 'assets'}
+DESC = 'Homepage'  # link-preview, meta and manifest description
 
 
 def load_css():
@@ -58,17 +60,7 @@ def load_sites():
             raise SystemExit(f'sites.json: path must be /name/: {s["path"]}')
         ids.add(s['id'])
         paths.add(s['path'])
-    return sites
-
-
-def and_list(names):
-    if not names:
-        return 'MyHome.'
-    if len(names) == 1:
-        return names[0] + '.'
-    if len(names) == 2:
-        return f'{names[0]} and {names[1]}.'
-    return f"{', '.join(names[:-1])} and {names[-1]}."
+    return sorted(sites, key=lambda s: s['name'].casefold())
 
 
 def sha_css(s):
@@ -97,11 +89,11 @@ def row_html(s):
 
 def write_index(sites):
     css = load_css()
-    desc = and_list([s['name'] for s in sites])
+    desc = DESC
     csp = (
         "default-src 'none'; script-src 'self'; "
         f"style-src '{sha_css(VIEW_TRANSITION)}' '{sha_css(style_text(css))}'; "
-        "img-src 'self'; manifest-src 'self'; connect-src 'self'; "
+        "img-src 'self'; manifest-src 'self'; connect-src 'self'; worker-src 'self'; "
         "base-uri 'none'; form-action 'none'"
     )
     rows = '\n'.join(row_html(s) for s in sites)
@@ -149,6 +141,12 @@ def write_index(sites):
         '<div class="sites">\n'
         f'{rows}\n'
         '</div>\n'
+        '<section class="push" id="push" hidden>\n'
+        '<div class="sites"><button class="act" id="push-on" type="button" hidden>Turn On MyTesla Notifications</button>'
+        '<button class="act" id="push-copy" type="button" hidden>Copy Pairing Code</button></div>\n'
+        '<p class="note" id="push-msg" role="status" aria-live="polite" hidden></p>\n'
+        '<textarea class="code" id="push-code" rows="4" readonly hidden aria-label="Pairing code" spellcheck="false" autocapitalize="off" autocomplete="off"></textarea>\n'
+        '</section>\n'
         '</main>\n'
         '<script src="app.js"></script>\n'
         '</body>\n'
@@ -165,7 +163,7 @@ def check(sites):
     html = open(os.path.join(REPO, 'index.html'), encoding='utf-8').read()
     man = json.load(open(os.path.join(REPO, 'site.webmanifest'), encoding='utf-8'))
     css = load_css()
-    desc = and_list([s['name'] for s in sites])
+    desc = DESC
     fails = []
 
     def ok(cond, msg):
@@ -177,7 +175,16 @@ def check(sites):
     ok(man.get('description') == desc, f'manifest description must be {desc!r}')
     ok("script-src 'self'" in html and 'src="app.js"' in html, 'app.js must stay a file with no ?v=')
     ok('app.js?' not in html, 'app.js must not be pinned with ?v=')
-    ok('serviceWorker' not in html and 'service-worker' not in html, 'no service worker')
+    sw = open(os.path.join(REPO, 'sw.js'), encoding='utf-8').read()
+    js = open(os.path.join(REPO, 'app.js'), encoding='utf-8').read()
+    ok('serviceWorker' not in html, 'no inline service-worker code in index.html')
+    ok("register('/sw.js', { scope: '/', updateViaCache: 'none' })" in js, 'app.js must register /sw.js at scope /')
+    ok(not re.search(r"addEventListener\(\s*['\"]fetch|caches\.|importScripts|unregister", sw), 'sw.js must stay push-only (no fetch, cache, imports or unregister)')
+    ok("const APP = '/mytesla/'" in sw, "sw.js must open /mytesla/")
+    key = json.load(open(os.path.join(REPO, 'data/push-config.json')))['applicationServerKey']
+    ok(len(key) == 65 and key[0] == 4 and all(0 <= b < 256 for b in key), 'data/push-config.json must hold the 65-byte VAPID public point')
+    ok("worker-src 'self'" in html, "CSP must allow worker-src 'self'")
+    ok(all(f'id="{i}"' in html for i in ('push', 'push-on', 'push-copy', 'push-msg', 'push-code')), 'pairing markup missing')
     ok(sha_css(VIEW_TRANSITION) in html and sha_css(style_text(css)) in html, 'CSP must pin both style hashes')
     ok("'unsafe-inline'" not in html, "CSP must not allow unsafe-inline")
     ok("connect-src 'self'" in html, "CSP must keep connect-src 'self' (prefetch)")
@@ -198,7 +205,9 @@ def check(sites):
     ok(os.path.isdir(os.path.join(REPO, 'callback')), 'callback/ missing')
     ok(os.path.isdir(os.path.join(REPO, '.well-known')), '.well-known/ missing')
     hrefs = re.findall(r'<a class="row" href="([^"]+)"', html)
-    ok(hrefs == [s['path'] for s in sites], f'row order {hrefs} != sites.json')
+    ok(hrefs == [s['path'] for s in sites], f'row order {hrefs} is not A-Z by name')
+    t = subprocess.run(['node', os.path.join(HERE, 'test_sw.cjs'), REPO], capture_output=True, text=True)
+    ok(t.returncode == 0, 'test_sw.cjs failed: ' + (t.stderr or t.stdout).strip()[-400:])
     if fails:
         raise SystemExit('build checks failed:\n  ' + '\n  '.join(fails))
     print(json.dumps({
@@ -206,8 +215,9 @@ def check(sites):
         'sites': [s['id'] for s in sites],
         'description': desc,
         'csp': [sha_css(VIEW_TRANSITION), sha_css(style_text(css))],
+        'sw_test': 'passed',
         'hashes': {rel: ver(rel) for rel in (
-            'index.html', 'app.js', 'site.webmanifest', 'favicon.ico',
+            'index.html', 'app.js', 'sw.js', 'site.webmanifest', 'favicon.ico',
             'assets/og.png', 'assets/apple-touch-icon.png',
             *[f'assets/{s["id"]}.png' for s in sites])},
     }, indent=2))
