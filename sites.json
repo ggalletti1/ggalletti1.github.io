@@ -1,11 +1,11 @@
 {
   "sites": [
     {
-      "id": "myliterature",
-      "name": "MyLiterature",
-      "path": "/myliterature/",
+      "id": "mypublications",
+      "name": "MyPublications",
+      "path": "/mypublications/",
       "line": "Published research, explained simply.",
-      "icon": "/workspace/myliterature/assets/apple-touch-icon.png"
+      "icon": "/workspace/mypublications/assets/apple-touch-icon.png"
     },
     {
       "id": "myreferrals",
