@@ -15,6 +15,13 @@
       "icon": "/workspace/myreferrals/assets/apple-touch-icon.png"
     },
     {
+      "id": "myresume",
+      "name": "MyResume",
+      "path": "/myresume/",
+      "line": "Experience, skills, and awards.",
+      "icon": "/workspace/myresume/assets/apple-touch-icon.png"
+    },
+    {
       "id": "mytesla",
       "name": "MyTesla",
       "path": "/mytesla/",
