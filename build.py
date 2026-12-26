@@ -2,7 +2,7 @@
 """Build the MyHome root page from sites.json.
 
 Reads sites.json and home.css, copies each site's published app icon into
-assets/<id>.png, renders the house favicon / apple-touch / og / manifest,
+assets/<id>.png, renders the Stacked Roofs favicon / apple-touch / og / manifest,
 writes index.html (rows sorted A-Z by name, CSP hashes, ?v= pins on icons and
 the manifest), and runs the checks, including the push worker test (node test_sw.cjs).
 sw.js (push-only MyTesla alerts), app.js and data/push-config.json are hand-kept files.
@@ -128,7 +128,7 @@ def write_index(sites):
         f'<meta property="og:image" content="https://ggalletti1.github.io/assets/og.png?v={ver("assets/og.png")}">\n'
         '<meta property="og:image:width" content="1200">\n'
         '<meta property="og:image:height" content="630">\n'
-        '<meta property="og:image:alt" content="MyHome: a blue house on a dark background">\n'
+        '<meta property="og:image:alt" content="MyHome: three stacked houses in Ultra Red, Quicksilver, and Cybercab gold on a dark background">\n'
         '<meta name="twitter:card" content="summary_large_image">\n'
         '<meta name="twitter:title" content="MyHome">\n'
         f'<meta name="twitter:description" content="{esc(desc)}">\n'
